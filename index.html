@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3d5e">
+<title>Leia a Resposta · Corretor de Cartão-Resposta</title>
+<style>
+  :root { --bg:#f3f5f8; --card:#fff; --ink:#14212b; --muted:#5c6b78; --pri:#0f3d5e; --acc:#1d8fd1;
+          --ok:#1a8a4a; --bad:#c62f2f; --warn:#c77a00; --line:#dde3e9; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+  header { background:var(--pri); color:#fff; padding:10px 14px calc(10px) 14px; padding-top:max(10px, env(safe-area-inset-top));
+    display:flex; gap:10px; align-items:center; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; white-space:nowrap; }
+  header select { flex:1; min-width:0; font-size:15px; padding:8px; border-radius:8px; border:0; background:#fff; color:var(--ink); }
+  nav { display:flex; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:52px; z-index:4; }
+  nav button { flex:1; border:0; background:none; padding:12px 4px; font-size:15px; color:var(--muted); border-bottom:3px solid transparent; }
+  nav button.on { color:var(--pri); border-bottom-color:var(--acc); font-weight:600; }
+  main { padding:12px; max-width:900px; margin:0 auto; }
+  .hide { display:none !important; }
+  .card { background:var(--card); border-radius:12px; padding:14px; box-shadow:0 1px 3px rgba(0,0,0,.08); margin-bottom:12px; }
+  .btn { border:0; border-radius:10px; padding:12px 16px; font-size:16px; font-weight:600; background:var(--acc); color:#fff; }
+  .btn.sec { background:#e7edf3; color:var(--ink); }
+  .btn.ok { background:var(--ok); } .btn.bad { background:var(--bad); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--muted); font-size:14px; }
+
+  /* câmera */
+  #stage { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:3/4; max-height:72vh; width:100%; }
+  @media (orientation:landscape) { #stage { aspect-ratio:16/9; } }
+  #video, #overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #status { position:absolute; left:8px; right:8px; bottom:8px; background:rgba(0,0,0,.62); color:#fff; padding:8px 10px;
+    border-radius:8px; font-size:14px; text-align:center; }
+  #status.lock { background:rgba(26,138,74,.9); }
+  #startCam { position:absolute; inset:0; margin:auto; width:max-content; height:max-content; }
+  #torch { position:absolute; top:8px; right:8px; }
+
+  /* resultado */
+  .nota-grid { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); margin:10px 0; }
+  .nota { border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .nota b { display:block; font-size:13px; color:var(--muted); font-weight:600; }
+  .nota .v { font-size:28px; font-weight:700; }
+  .nota .s { font-size:13px; color:var(--muted); }
+  .qs { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:4px; }
+  .q { font-size:13px; border-radius:6px; padding:4px 6px; text-align:center; background:#eef2f5; }
+  .q.ok { background:#dcf2e4; color:#0e5a2f; } .q.bad { background:#fbe0e0; color:#8a1d1d; } .q.nul { background:#fff1d6; color:#7a4a00; }
+  .numbox { font-size:30px; font-weight:800; }
+  input.num { width:84px; font-size:22px; padding:6px; border-radius:8px; border:1px solid var(--line); text-align:center; }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:center; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  tr.click { cursor:pointer; }
+  td.low { color:var(--bad); font-weight:600; }
+  textarea, input.key { width:100%; font:15px ui-monospace,Consolas,monospace; padding:10px; border-radius:8px; border:1px solid var(--line);
+    letter-spacing:1px; text-transform:uppercase; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#e7edf3; }
+  .pill.ok { background:#dcf2e4; color:#0e5a2f; } .pill.bad { background:#fbe0e0; color:#8a1d1d; }
+  h2 { font-size:17px; margin:0 0 8px; } h3 { font-size:15px; margin:12px 0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Leia a Resposta</h1>
+  <select id="exam"></select>
+</header>
+<nav>
+  <button data-tab="ler" class="on">📷 Ler</button>
+  <button data-tab="notas">📋 Notas</button>
+  <button data-tab="gab">🔑 Gabaritos</button>
+</nav>
+<main>
+  <!-- LER -->
+  <section id="tab-ler">
+    <div id="noKey" class="card hide" style="border-left:4px solid var(--warn)">
+      <b>Falta o gabarito desta prova.</b> <span class="muted">Abra a aba 🔑 Gabaritos e cole a sequência de respostas
+      (a linha "Para o site Leia a Resposta" do Gabarito do Professor).</span>
+    </div>
+    <div id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <button id="startCam" class="btn">Abrir câmera</button>
+      <button id="torch" class="btn sec hide">🔦</button>
+      <div id="status">Aponte para o CARTÃO-RESPOSTA com os 5 quadrados pretos visíveis</div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="btn sec" style="flex:1;text-align:center">🖼️ Ler de uma foto
+        <input id="photo" type="file" accept="image/*" capture="environment" class="hide">
+      </label>
+    </div>
+
+    <div id="result" class="card hide" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="muted">Aluno nº</div>
+          <div id="numView"></div>
+        </div>
+        <div id="dupWarn" class="pill bad hide">já tem nota salva</div>
+      </div>
+      <div id="notas" class="nota-grid"></div>
+      <div id="qs" class="qs"></div>
+      <p class="muted" style="margin:8px 0 0">✓ certa · ✗ errada · “—” em branco · “2+” mais de uma marcação (anulada)</p>
+      <div class="row" style="margin-top:12px">
+        <button id="save" class="btn ok" style="flex:2">✔ Salvar e próxima</button>
+        <button id="retry" class="btn sec" style="flex:1">Ler de novo</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- NOTAS -->
+  <section id="tab-notas" class="hide">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="notasTitle" style="margin:0"></h2>
+        <span id="notasCount" class="pill"></span>
+      </div>
+      <div style="overflow-x:auto;margin-top:8px"><table id="tbl"></table></div>
+      <div class="row" style="margin-top:12px">
+        <button id="csv" class="btn">⬇ Exportar planilha (CSV)</button>
+        <button id="clear" class="btn bad">Apagar notas desta prova</button>
+      </div>
+      <p class="muted">Nota de 0 a 10 em cada matéria = acertos ÷ nº de questões × 10. Toque numa linha para ver as questões.</p>
+    </div>
+    <div id="detail" class="card hide"></div>
+  </section>
+
+  <!-- GABARITOS -->
+  <section id="tab-gab" class="hide">
+    <div class="card">
+      <h2>Gabaritos</h2>
+      <p class="muted">Cole em cada prova a sequência de letras da linha <b>“Para o site Leia a Resposta”</b> do Gabarito do Professor.
+        Fica salvo só neste aparelho — o gabarito não é publicado no site.</p>
+      <div id="keys"></div>
+    </div>
+    <div class="card">
+      <h2>Dicas de leitura</h2>
+      <ul class="muted" style="padding-left:18px;margin:0">
+        <li>Os 5 quadrados pretos do cartão precisam aparecer na tela.</li>
+        <li>Pode segurar o celular deitado ou em pé; a folha pode estar de cabeça para baixo.</li>
+        <li>Luz boa e sem sombra forte em cima das bolhas. Use 🔦 se estiver escuro.</li>
+        <li>Quando aparecer o contorno verde e o bip, confira e toque em <b>Salvar e próxima</b>.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script src="omr.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
