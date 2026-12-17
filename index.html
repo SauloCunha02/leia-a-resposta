@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f3d5e">
@@ -107,6 +108,8 @@
         </div>
         <div id="dupWarn" class="pill bad hide">já tem nota salva</div>
       </div>
+      <div id="examView" class="pill" style="margin-top:8px"></div>
+      <div id="blankWarn" class="card hide" style="background:#fff1d6;margin:8px 0;padding:8px 10px;font-size:14px"></div>
       <div class="muted" style="margin-top:8px">Nome escrito no cartão:</div>
       <div id="nameImg" class="nameimg"></div>
       <input id="nomeIn" class="txt" style="width:100%;margin-top:6px" placeholder="Nome do aluno (opcional)" autocomplete="off">
@@ -122,6 +125,7 @@
 
   <!-- NOTAS -->
   <section id="tab-notas" class="hide">
+    <div id="lastSaved" class="card hide" style="border-left:4px solid var(--ok)"></div>
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <h2 id="notasTitle" style="margin:0"></h2>
@@ -162,7 +166,7 @@
     </div>
   </section>
 </main>
-<script src="omr.js"></script>
-<script src="app.js"></script>
+<script src="omr.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

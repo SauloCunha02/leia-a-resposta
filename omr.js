@@ -228,15 +228,16 @@
     return a[a.length >> 1];
   }
 
-  var T_MARK = 0.45;   // fração de escurecimento para considerar bolha marcada
+  var T_MIN = 0.16;    // escurecimento mínimo para contar como marca (caneta fraca/preenchimento parcial)
 
-  function pick(vals) { // vals = frações de preenchimento
-    var marked = [];
-    vals.forEach(function (v, i) { if (v >= T_MARK) marked.push(i); });
-    if (marked.length === 0) return { ans: null, status: 'branco' };
-    if (marked.length === 1) return { ans: marked[0], status: 'ok' };
-    // várias marcações: se uma for MUITO mais forte, ainda é dúvida -> anula (regra da prova)
-    return { ans: null, status: 'multipla', marks: marked };
+  function pick(vals) { // vals = frações de preenchimento (0 = papel, 1 = preto do marcador)
+    var idx = vals.map(function (v, i) { return i; }).sort(function (a, b) { return vals[b] - vals[a]; });
+    var m1 = vals[idx[0]], m2 = vals[idx[1]];
+    if (m1 < T_MIN) return { ans: null, status: 'branco' };
+    // segunda bolha também bem marcada -> mais de uma marcação (anula, regra da prova)
+    if (m2 >= T_MIN && m2 >= m1 * 0.6) return { ans: null, status: 'multipla', marks: [idx[0], idx[1]] };
+    if (m1 - m2 < 0.10) return { ans: null, status: 'branco' };
+    return { ans: idx[0], status: 'ok' };
   }
 
   function readSheet(img, nQuestions) {
@@ -264,16 +265,20 @@
     // papel: percentil alto das bolhas (a maioria está vazia)
     var sorted = all.slice().sort(function (a, b) { return a - b; });
     var paper = sorted[Math.floor(sorted.length * 0.75)];
-    var span = Math.max(25, paper - black);
-    var frac = function (v) { return Math.max(0, Math.min(1, (paper - v) / span)); };
+    // referência de papel LOCAL (mediana da própria linha) para aguentar luz desigual
+    var fracRow = function (vals) {
+      var loc = median(vals), ref = Math.max(loc, Math.min(paper, loc + 12));
+      var span = Math.max(25, ref - black);
+      return vals.map(function (v) { return Math.max(0, Math.min(1, (ref - v) / span)); });
+    };
 
     var answers = [], fills = [];
     for (q = 0; q < nQuestions; q++) {
-      var f = raw[q].map(frac); fills.push(f);
+      var f = fracRow(raw[q]); fills.push(f);
       var r = pick(f);
       answers.push({ q: q + 1, letter: r.ans === null ? null : LETTERS[r.ans], status: r.status });
     }
-    var fd = dez.map(frac), fu = uni.map(frac);
+    var fd = fracRow(dez), fu = fracRow(uni);
     var pd = pick(fd), pu = pick(fu);
     var numero = (pd.status === 'ok' && pu.status === 'ok') ? (pd.ans * 10 + pu.ans) : null;
     return {

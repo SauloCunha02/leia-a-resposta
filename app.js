@@ -104,7 +104,7 @@
   var stream = null, worker = null, busy = false, locked = false, last = null, streak = 0, lastSig = '', reqId = 0;
   var PROC_MAX = 1200;
 
-  try { worker = new Worker('worker.js'); worker.onmessage = function (e) { busy = false; onResult(e.data); }; }
+  try { worker = new Worker('worker.js?v=6'); worker.onmessage = function (e) { busy = false; onResult(e.data); }; }
   catch (e) { worker = null; }
 
   function setStatus(t, ok) { var s = $('#status'); s.textContent = t; s.classList.toggle('lock', !!ok); }
@@ -166,8 +166,11 @@
     }
     var sig = sigOf(r);
     if (sig === lastSig) streak++; else { streak = 1; lastSig = sig; }
-    if (streak >= 3 || fromPhoto) { fromPhoto = false; lock(r); }
-    else setStatus('Cartão encontrado — segure firme… (' + streak + '/3)');
+    var nb = r.answers.slice(0, exam().n).filter(function (a) { return a.status !== 'ok'; }).length;
+    var mostlyBlank = nb > exam().n * 0.6;
+    var need = mostlyBlank ? 10 : 3;
+    if (streak >= need || fromPhoto) { fromPhoto = false; lock(r); }
+    else setStatus(mostlyBlank ? 'Quase tudo em branco — chegue mais perto, melhore a luz ou use 🔦' : 'Cartão encontrado — segure firme… (' + streak + '/3)');
   }
 
   function videoRect() { // área onde o vídeo aparece dentro do palco (object-fit: contain)
@@ -223,6 +226,7 @@
 
   // ---------- Resultado ----------
   var current = null; // { answers: [...], numero }
+  var lastSaved = null;
   function lock(r) {
     locked = true; beep();
     setStatus('Cartão lido ✓ confira abaixo', true);
@@ -263,6 +267,11 @@
 
   function showResult() {
     var ex = exam(), key = keys[ex.id];
+    $('#examView').textContent = 'Prova: ' + ex.nome;
+    var nb = current.answers.filter(function (a) { return a == null || a === 'X'; }).length;
+    var bw = $('#blankWarn');
+    bw.classList.toggle('hide', nb < ex.n * 0.4);
+    bw.textContent = '⚠ ' + nb + ' de ' + ex.n + ' questões ficaram em branco/anuladas. Se o aluno marcou, toque em “Ler de novo” com mais luz e o celular mais perto. Confira também se a prova escolhida no topo é a certa.';
     var nv = $('#numView');
     nv.innerHTML = '<input class="num" id="numIn" inputmode="numeric" maxlength="2" placeholder="??">' +
       (current.numero == null ? ' <span class="pill bad">número não lido — digite</span>' : '');
@@ -297,11 +306,14 @@
     results[examId] = results[examId] || {};
     if (results[examId][k] && !confirm('O aluno nº ' + n + (turma ? ' da turma ' + turma : '') + ' já tem nota salva nesta prova. Substituir?')) return;
     current.nome = $('#nomeIn').value.trim();
-    results[examId][k] = { a: current.answers, nome: current.nome, img: current.img, t: Date.now() };
+    var g = grade(exam(), current.answers);
+    results[examId][k] = { a: current.answers, nome: current.nome, img: current.img, t: Date.now(),
+      notas: g.map(function (p) { return { materia: p.nome, nota: p.nota, acertos: p.acertos, total: p.total }; }) };
+    lastSaved = { turma: turma, n: n, nome: current.nome, g: g };
     try { store('lar_results', results); }
     catch (e) { delete results[examId][k].img; store('lar_results', results); alert('Memória cheia: salvei a nota sem a foto do nome. Exporte o CSV e apague provas antigas.'); }
     resetScan();
-    setStatus('Salvo nº ' + n + ' ✓ — aponte para o próximo cartão', true);
+    setStatus('Salvo nº ' + n + ' · ' + g.map(function (p) { return p.nome.split(' ')[0] + ' ' + fmt(p.nota); }).join(' · ') + ' ✓', true);
   };
   $('#retry').onclick = resetScan;
 
@@ -325,6 +337,11 @@
   function renderNotas() {
     var ex = exam(), res = results[ex.id] || {}, nums = Object.keys(res).sort();
     $('#notasTitle').textContent = ex.nome;
+    var ls = $('#lastSaved');
+    ls.classList.toggle('hide', !lastSaved);
+    if (lastSaved) ls.innerHTML = '<div class="muted">Último salvo: ' + (lastSaved.turma ? 'turma ' + esc(lastSaved.turma) + ' · ' : '') + 'nº ' + lastSaved.n +
+      (lastSaved.nome ? ' · <b>' + esc(lastSaved.nome) + '</b>' : '') + '</div><div class="nota-grid">' + lastSaved.g.map(function (p) {
+        return '<div class="nota"><b>' + p.nome + '</b><span class="v">' + fmt(p.nota) + '</span> <span class="s">' + p.acertos + ' de ' + p.total + '</span></div>'; }).join('') + '</div>';
     $('#notasCount').textContent = nums.length + ' aluno(s)';
     $('#rosterT').textContent = turma || '(sem turma)';
     var ra = $('#roster'); ra.value = rosters[turma] || '';
