@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  // ---------- Provas (estrutura; os gabaritos NÃO ficam no código) ----------
+  // ---------- Provas ----------
   var EXAMS = [
     { id: '1a-d17', nome: '1º Ano · Dia 17 — Lógica + HTML/CSS', n: 30,
       partes: [{ nome: 'Lógica de Programação', de: 1, ate: 20 }, { nome: 'HTML e CSS', de: 21, ate: 30 }] },
@@ -17,8 +17,28 @@
   // ---------- Armazenamento local ----------
   function load(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
   function store(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
-  var keys = load('lar_keys', {});       // { examId: "ACBD..." }
-  var results = load('lar_results', {}); // { examId: { "07": { a:[...], t:timestamp } } }
+  // Gabaritos (Gabarito do Professor — linha "Para o site Leia a Resposta")
+  var DEFAULT_KEYS = {
+    '1a-d17': 'ACBDEBADCEBDACEDBACEBBCEBACAAA',
+    '1a-d18': 'ADEACDCABDBBCBEBBBCBADCEADACEE',
+    '2a-d17': 'CCABAECCCBACADEBCBACACDBECCBDA',
+    '2a-d18': 'DBCAEEDCAEBCDAE'
+  };
+  var keys = Object.assign({}, DEFAULT_KEYS, load('lar_keys', {})); // { examId: "ACBD..." }
+  var results = load('lar_results', {}); // { examId: { "TURMA|07": { a:[...], nome, img, t } } }
+  var turma = load('lar_turma', '');
+  var rosters = load('lar_roster', {});  // { turma: "lista de nomes" }
+  function rkey(t, n) { return (t || '').trim().toUpperCase() + '|' + n; }
+  function splitKey(k) { var i = k.indexOf('|'); return i < 0 ? { turma: '', n: k } : { turma: k.slice(0, i), n: k.slice(i + 1) }; }
+  function rosterMap(t) {
+    var map = {};
+    (rosters[(t || '').trim().toUpperCase()] || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).forEach(function (l, i) {
+      var m = /^\s*(\d{1,2})\s*[-.)–:]?\s+(.+)$/.exec(l);
+      if (m) map[pad(+m[1])] = m[2].trim(); else map[pad(i + 1)] = l.trim();
+    });
+    return map;
+  }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var examId = load('lar_exam', EXAMS[0].id);
   if (!byId[examId]) examId = EXAMS[0].id;
 
@@ -57,6 +77,10 @@
   EXAMS.forEach(function (e) { var o = document.createElement('option'); o.value = e.id; o.textContent = e.nome; sel.appendChild(o); });
   sel.value = examId;
   sel.onchange = function () { examId = sel.value; store('lar_exam', examId); resetScan(); refresh(); };
+
+  var ti = $('#turma');
+  ti.value = turma;
+  ti.oninput = function () { turma = ti.value.trim().toUpperCase(); store('lar_turma', turma); if (current) { fillName(); checkDup(); } if (tab === 'notas') renderNotas(); };
 
   var tab = 'ler';
   document.querySelectorAll('nav button').forEach(function (b) {
@@ -203,9 +227,38 @@
     locked = true; beep();
     setStatus('Cartão lido ✓ confira abaixo', true);
     drawOverlay(r, true);
-    current = { answers: r.answers.slice(0, exam().n).map(function (a) { return a.status === 'multipla' ? 'X' : a.letter; }), numero: r.numero };
+    current = { answers: r.answers.slice(0, exam().n).map(function (a) { return a.status === 'multipla' ? 'X' : a.letter; }), numero: r.numero,
+      img: cropName(r.H), nome: '' };
     showResult();
     setTimeout(function () { $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+  }
+
+  // Recorta a linha "ALUNO: ... TURMA: ..." do cartão (endireitada pela homografia)
+  function cropName(H) {
+    try {
+      var X0 = 72, X1 = 534, Y0 = 224, Y1 = 252, S = 2;
+      var w = (X1 - X0) * S, h = (Y1 - Y0) * S;
+      var src = pctx.getImageData(0, 0, proc.width, proc.height), sd = src.data, sw = proc.width, sh = proc.height;
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var cx = c.getContext('2d'), out = cx.createImageData(w, h), od = out.data;
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var p = OMR.project(H, X0 + x / S, Y0 + y / S), px = p[0], py = p[1], o = (y * w + x) * 4;
+        if (px < 0 || py < 0 || px >= sw - 1 || py >= sh - 1) { od[o] = od[o + 1] = od[o + 2] = 255; od[o + 3] = 255; continue; }
+        var x0 = px | 0, y0 = py | 0, fx = px - x0, fy = py - y0, i = (y0 * sw + x0) * 4;
+        for (var k = 0; k < 3; k++) od[o + k] = sd[i + k] * (1 - fx) * (1 - fy) + sd[i + 4 + k] * fx * (1 - fy) + sd[i + sw * 4 + k] * (1 - fx) * fy + sd[i + sw * 4 + 4 + k] * fx * fy;
+        od[o + 3] = 255;
+      }
+      cx.putImageData(out, 0, 0);
+      return c.toDataURL('image/jpeg', 0.7);
+    } catch (e) { return null; }
+  }
+
+  function fillName() {
+    var ni = $('#nomeIn'); if (!ni || ni.dataset.edited) return;
+    var nome = current.numero == null ? '' : (rosterMap(turma)[pad(current.numero)] || '');
+    var prev = current.numero != null && results[examId] && results[examId][rkey(turma, pad(current.numero))];
+    if (!nome && prev && prev.nome) nome = prev.nome;
+    ni.value = nome; current.nome = nome;
   }
 
   function showResult() {
@@ -215,7 +268,11 @@
       (current.numero == null ? ' <span class="pill bad">número não lido — digite</span>' : '');
     var ni = $('#numIn');
     ni.value = current.numero == null ? '' : pad(current.numero);
-    ni.oninput = function () { var v = parseInt(ni.value, 10); current.numero = isNaN(v) ? null : v; checkDup(); };
+    ni.oninput = function () { var v = parseInt(ni.value, 10); current.numero = isNaN(v) ? null : v; checkDup(); fillName(); };
+    $('#nameImg').innerHTML = current.img ? '<img src="' + current.img + '" alt="nome escrito no cartão">' : '';
+    var nm = $('#nomeIn'); delete nm.dataset.edited;
+    nm.oninput = function () { nm.dataset.edited = '1'; current.nome = nm.value.trim(); };
+    fillName();
     checkDup();
     var g = grade(ex, current.answers);
     $('#notas').innerHTML = key ? g.map(function (p) {
@@ -230,19 +287,21 @@
     $('#result').classList.remove('hide');
   }
   function checkDup() {
-    var have = results[examId] && current.numero != null && results[examId][pad(current.numero)];
+    var have = results[examId] && current.numero != null && results[examId][rkey(turma, pad(current.numero))];
     $('#dupWarn').classList.toggle('hide', !have);
   }
 
   $('#save').onclick = function () {
     if (current.numero == null || current.numero < 0 || current.numero > 99) { alert('Digite o número do aluno.'); $('#numIn').focus(); return; }
-    var k = pad(current.numero);
+    var n = pad(current.numero), k = rkey(turma, n);
     results[examId] = results[examId] || {};
-    if (results[examId][k] && !confirm('O aluno nº ' + k + ' já tem nota salva nesta prova. Substituir?')) return;
-    results[examId][k] = { a: current.answers, t: Date.now() };
-    store('lar_results', results);
+    if (results[examId][k] && !confirm('O aluno nº ' + n + (turma ? ' da turma ' + turma : '') + ' já tem nota salva nesta prova. Substituir?')) return;
+    current.nome = $('#nomeIn').value.trim();
+    results[examId][k] = { a: current.answers, nome: current.nome, img: current.img, t: Date.now() };
+    try { store('lar_results', results); }
+    catch (e) { delete results[examId][k].img; store('lar_results', results); alert('Memória cheia: salvei a nota sem a foto do nome. Exporte o CSV e apague provas antigas.'); }
     resetScan();
-    setStatus('Salvo nº ' + k + ' ✓ — aponte para o próximo cartão', true);
+    setStatus('Salvo nº ' + n + ' ✓ — aponte para o próximo cartão', true);
   };
   $('#retry').onclick = resetScan;
 
@@ -267,10 +326,15 @@
     var ex = exam(), res = results[ex.id] || {}, nums = Object.keys(res).sort();
     $('#notasTitle').textContent = ex.nome;
     $('#notasCount').textContent = nums.length + ' aluno(s)';
-    var head = '<tr><th>Nº</th>' + ex.partes.map(function (p) { return '<th>' + p.nome + '</th>'; }).join('') + '</tr>';
+    $('#rosterT').textContent = turma || '(sem turma)';
+    var ra = $('#roster'); ra.value = rosters[turma] || '';
+    ra.oninput = function () { rosters[turma] = ra.value; store('lar_roster', rosters); };
+    var head = '<tr><th>Turma</th><th>Nº</th><th>Nome</th>' + ex.partes.map(function (p) { return '<th>' + p.nome + '</th>'; }).join('') + '</tr>';
     var body = nums.map(function (n) {
-      var g = grade(ex, res[n].a);
-      return '<tr class="click" data-n="' + n + '"><td><b>' + n + '</b></td>' + g.map(function (p) {
+      var g = grade(ex, res[n].a), sk = splitKey(n);
+      var nome = res[n].nome || rosterMap(sk.turma)[sk.n] || '';
+      return '<tr class="click" data-n="' + esc(n) + '"><td>' + esc(sk.turma) + '</td><td><b>' + sk.n + '</b></td><td style="text-align:left">' +
+        (nome ? esc(nome) : (res[n].img ? '<img class="mini" src="' + res[n].img + '">' : '—')) + '</td>' + g.map(function (p) {
         return '<td class="' + (p.nota < 6 ? 'low' : '') + '">' + fmt(p.nota) + ' <span class="muted">(' + p.acertos + '/' + p.total + ')</span></td>';
       }).join('') + '</tr>';
     }).join('');
@@ -279,26 +343,31 @@
     $('#detail').classList.add('hide');
   }
   function showDetail(n) {
-    var ex = exam(), r = results[ex.id][n], key = keys[ex.id] || '';
+    var ex = exam(), r = results[ex.id][n], key = keys[ex.id] || '', sk = splitKey(n);
     var d = $('#detail');
-    d.innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">Aluno nº ' + n + '</h2>' +
-      '<button class="btn bad" id="del">Apagar</button></div><div class="qs" style="margin-top:10px">' +
+    d.innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">' + (sk.turma ? 'Turma ' + esc(sk.turma) + ' · ' : '') + 'Nº ' + sk.n + '</h2>' +
+      '<button class="btn bad" id="del">Apagar</button></div>' +
+      (r.img ? '<div class="nameimg" style="margin-top:8px"><img src="' + r.img + '"></div>' : '') +
+      '<div class="row" style="margin-top:8px"><span class="muted">Nome:</span><input id="detNome" class="key" style="flex:1;text-transform:none;letter-spacing:0;font-family:inherit" value="' +
+      esc(r.nome || rosterMap(sk.turma)[sk.n] || '') + '"></div>' +
+      '<div class="qs" style="margin-top:10px">' +
       r.a.map(function (a, i) {
         var cls = a == null || a === 'X' ? 'nul' : (!key ? '' : a === key[i] ? 'ok' : 'bad');
         return '<div class="q ' + cls + '">' + pad(i + 1) + ' ' + (a == null ? '—' : a === 'X' ? '2+' : a) + (key ? (a === key[i] ? ' ✓' : ' ✗' + key[i]) : '') + '</div>';
       }).join('') + '</div><p class="muted">Lido em ' + new Date(r.t).toLocaleString('pt-BR') + '</p>';
     d.classList.remove('hide');
-    $('#del').onclick = function () { if (confirm('Apagar a nota do aluno nº ' + n + '?')) { delete results[ex.id][n]; store('lar_results', results); renderNotas(); } };
+    $('#detNome').onchange = function () { r.nome = this.value.trim(); store('lar_results', results); renderNotas(); };
+    $('#del').onclick = function () { if (confirm('Apagar a nota do aluno nº ' + sk.n + '?')) { delete results[ex.id][n]; store('lar_results', results); renderNotas(); } };
     d.scrollIntoView({ behavior: 'smooth' });
   }
 
   $('#csv').onclick = function () {
     var ex = exam(), res = results[ex.id] || {}, nums = Object.keys(res).sort();
-    var rows = [['Prova', 'Nº'].concat(ex.partes.map(function (p) { return p.nome + ' (nota)'; }), ex.partes.map(function (p) { return p.nome + ' (acertos)'; }),
+    var rows = [['Prova', 'Turma', 'Nº', 'Nome'].concat(ex.partes.map(function (p) { return p.nome + ' (nota)'; }), ex.partes.map(function (p) { return p.nome + ' (acertos)'; }),
       Array.from({ length: ex.n }, function (_, i) { return 'Q' + pad(i + 1); }))];
     nums.forEach(function (n) {
-      var g = grade(ex, res[n].a);
-      rows.push([ex.nome, n].concat(g.map(function (p) { return fmt(p.nota); }), g.map(function (p) { return p.acertos + '/' + p.total; }),
+      var g = grade(ex, res[n].a), sk = splitKey(n);
+      rows.push([ex.nome, sk.turma, sk.n, res[n].nome || rosterMap(sk.turma)[sk.n] || ''].concat(g.map(function (p) { return fmt(p.nota); }), g.map(function (p) { return p.acertos + '/' + p.total; }),
         res[n].a.map(function (a) { return a == null ? '' : a === 'X' ? 'ANULADA' : a; })));
     });
     var csv = '\uFEFF' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');

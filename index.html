@@ -58,6 +58,9 @@
     letter-spacing:1px; text-transform:uppercase; }
   .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#e7edf3; }
   .pill.ok { background:#dcf2e4; color:#0e5a2f; } .pill.bad { background:#fbe0e0; color:#8a1d1d; }
+  .nameimg img { width:100%; border-radius:6px; border:1px solid var(--line); display:block; }
+  img.mini { height:26px; max-width:160px; object-fit:cover; object-position:left; border-radius:4px; vertical-align:middle; }
+  input.txt { font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); }
   h2 { font-size:17px; margin:0 0 8px; } h3 { font-size:15px; margin:12px 0 6px; }
 </style>
 </head>
@@ -72,6 +75,11 @@
   <button data-tab="gab">🔑 Gabaritos</button>
 </nav>
 <main>
+  <div class="row" style="margin-bottom:10px">
+    <label for="turma" class="muted">Turma:</label>
+    <input id="turma" class="txt" style="width:110px;text-transform:uppercase" placeholder="ex.: 1A" autocomplete="off">
+    <span class="muted" style="font-size:12px">(separa alunos com o mesmo nº)</span>
+  </div>
   <!-- LER -->
   <section id="tab-ler">
     <div id="noKey" class="card hide" style="border-left:4px solid var(--warn)">
@@ -99,6 +107,9 @@
         </div>
         <div id="dupWarn" class="pill bad hide">já tem nota salva</div>
       </div>
+      <div class="muted" style="margin-top:8px">Nome escrito no cartão:</div>
+      <div id="nameImg" class="nameimg"></div>
+      <input id="nomeIn" class="txt" style="width:100%;margin-top:6px" placeholder="Nome do aluno (opcional)" autocomplete="off">
       <div id="notas" class="nota-grid"></div>
       <div id="qs" class="qs"></div>
       <p class="muted" style="margin:8px 0 0">✓ certa · ✗ errada · “—” em branco · “2+” mais de uma marcação (anulada)</p>
@@ -124,6 +135,12 @@
       <p class="muted">Nota de 0 a 10 em cada matéria = acertos ÷ nº de questões × 10. Toque numa linha para ver as questões.</p>
     </div>
     <div id="detail" class="card hide"></div>
+    <div class="card">
+      <h2>Lista de alunos · turma <span id="rosterT"></span></h2>
+      <p class="muted" style="margin-top:0">Opcional. Cole um nome por linha, na ordem da chamada (ou “7 - Maria Souza”).
+        O nome aparece sozinho quando o cartão com aquele número for lido.</p>
+      <textarea id="roster" rows="8" style="text-transform:none;letter-spacing:0;font-family:inherit" placeholder="1 - Ana Beatriz&#10;2 - Bruno Lima&#10;..."></textarea>
+    </div>
   </section>
 
   <!-- GABARITOS -->
@@ -131,7 +148,7 @@
     <div class="card">
       <h2>Gabaritos</h2>
       <p class="muted">Cole em cada prova a sequência de letras da linha <b>“Para o site Leia a Resposta”</b> do Gabarito do Professor.
-        Fica salvo só neste aparelho — o gabarito não é publicado no site.</p>
+        Os gabaritos das 4 provas já vêm preenchidos; só mexa se precisar corrigir alguma letra.</p>
       <div id="keys"></div>
     </div>
     <div class="card">

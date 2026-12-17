@@ -16,6 +16,7 @@ Abra o site no celular, escolha a prova, aponte a câmera para o cartão-respost
 - Lê o número do aluno (dezena + unidade) pintado no cartão.
 - Lista da turma com exportação para planilha (CSV).
 
-**Os gabaritos não ficam neste repositório.** O professor cola a sequência de respostas (linha “Para o site Leia a Resposta” do Gabarito do Professor) na aba 🔑 Gabaritos; ela fica salva só no aparelho. Também dá para abrir com um link no formato `.../#gab=1a-d17:ACBD...` — o que vem depois do `#` não é enviado ao servidor.
+- Guarda a foto da linha “ALUNO / TURMA” de cada cartão e preenche o nome pela lista de chamada (opcional).
+- Gabaritos das 4 provas já incluídos (aba 🔑 Gabaritos para ajustar).
 
 Tudo roda no navegador, sem servidor e sem enviar fotos para lugar nenhum.
